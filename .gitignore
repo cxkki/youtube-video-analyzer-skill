@@ -1,0 +1,4 @@
+video-analysis/
+__pycache__/
+*.mp4
+*.vtt
