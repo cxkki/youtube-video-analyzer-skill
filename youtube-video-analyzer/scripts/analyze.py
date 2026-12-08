@@ -58,7 +58,10 @@ def probe_duration(path):
 # ---------------------------------------------------------------- download
 def download(url, workdir, lang, cookies_browser=None):
     import yt_dlp
-    base = {"cookiesfrombrowser": (cookies_browser,)} if cookies_browser else {}
+    # retries + longer timeout: TikTok/Instagram connections are often flaky
+    base = {"retries": 5, "extractor_retries": 3, "socket_timeout": 30}
+    if cookies_browser:
+        base["cookiesfrombrowser"] = (cookies_browser,)
     with yt_dlp.YoutubeDL({**base, "quiet": True, "skip_download": True, "noplaylist": True}) as y:
         info = y.extract_info(url, download=False)
     multi = bool(info.get("entries"))
