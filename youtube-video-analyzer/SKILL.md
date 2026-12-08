@@ -1,6 +1,6 @@
 ---
 name: youtube-video-analyzer
-description: Analyze a YouTube link or local video file - automatically transcribe all speech (transcript.txt + .srt; uses the video's own captions when available, otherwise faster-whisper), detect every scene with ffmpeg and cut each one into its own mp4 clip + thumbnail, write a scene-by-speech report, then review the video as an agent and write ANALYSIS.md (summary, timestamped chapters, key points, visual storytelling, critique, best clips for Shorts). Use for requests like "analyze this video", "transcribe this video", "get the transcript", "split into scenes", "cut the scenes", "summarize this YouTube video".
+description: Analyze a YouTube, TikTok or Instagram (Reels/post) link or a local video file - automatically transcribe all speech (transcript.txt + .srt; uses the video's own captions when available, otherwise faster-whisper), detect every scene with ffmpeg and cut each one into its own mp4 clip + thumbnail, write a scene-by-speech report, then review the video as an agent and write ANALYSIS.md (summary, timestamped chapters, key points, visual storytelling, critique, best clips for Shorts). Use for requests like "analyze this video", "transcribe this video", "get the transcript", "split into scenes", "cut the scenes", "summarize this YouTube video", "analyze this TikTok/Reel".
 ---
 
 # YouTube Video Analyzer
@@ -10,7 +10,7 @@ One command: download → transcribe → detect scenes → cut every scene into 
 ## Run
 
 ```bash
-python ~/.claude/skills/youtube-video-analyzer/scripts/analyze.py "<youtube_url or video path>" --out "<output folder>"
+python ~/.claude/skills/youtube-video-analyzer/scripts/analyze.py "<YouTube/TikTok/Instagram url or video path>" --out "<output folder>"
 ```
 
 Run it in the background for long videos (>10 min). If the user names no output folder, use `video-analysis/` in the working directory.
@@ -27,9 +27,11 @@ Run it in the background for long videos (>10 min). If the user names no output 
 | `--no-scenes` | Transcript only. |
 | `--device auto` | Whisper device: `auto` (GPU first), `cuda`, `cpu`. |
 | `--parallel` | Run transcription and scene cutting at the same time. Usually slower (whisper starves for CPU) - avoid. |
-| `--cookies-from-browser firefox` | Use the browser's YouTube login when YouTube says "confirm you're not a bot". Ask the user first. |
+| `--cookies-from-browser firefox` | Use the browser's login when YouTube says "confirm you're not a bot" or Instagram/TikTok want a login. Ask the user first. |
 
 Example timing (3.5 min 1080p video, 58 scenes, whisper `small`, GTX 1050 Ti + 12-core CPU): CPU 159 s → GPU 110 s → GPU + single-pass cutting **81 s**. Clips are frame-accurate.
+
+Works for any site yt-dlp supports. YouTube folders use the video title; TikTok/Instagram folders are named `<Platform> <creator> <id>` (their titles are hashtag captions). For Instagram carousels only the first video is analyzed. TikTok/Instagram rarely have captions, so whisper usually transcribes them.
 
 ## Output (`<out>/<video title>/`)
 - `video.mp4` – downloaded video
@@ -58,6 +60,8 @@ Auto-generated captions often misspell names and brands - point out obvious ones
 
 ## Troubleshooting
 - "Sign in to confirm you're not a bot" → usually a VPN IP. Exclude `python` from the VPN (split tunneling) or turn the VPN off; otherwise, with the user's OK, add `--cookies-from-browser firefox` (or chrome/edge). Chrome may not expose cookies while it is open; Firefox is the most reliable.
+- Instagram "login required" / empty media → Instagram often blocks logged-out downloads; with the user's OK use `--cookies-from-browser`. Private posts can't be downloaded.
+- TikTok "IP address is blocked" or an impersonation warning → `python -m pip install "yt-dlp[default,curl-cffi]"` (ask first); VPN IPs are often blocked.
 - Other `yt-dlp` errors: `python -m pip install -U yt-dlp` (YouTube changes often).
 - If whisper can't use the GPU (e.g. cublas64_12.dll missing) the script falls back to CPU. For NVIDIA GPUs: `python -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"`.
 - Audio is decoded with ffmpeg instead of PyAV (PyAV 19 breaks faster-whisper) - keep it that way.

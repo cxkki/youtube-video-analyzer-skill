@@ -1,11 +1,11 @@
-"""YouTube (or local) video analysis: full transcript + ffmpeg scene split.
+"""YouTube / TikTok / Instagram (or local) video analysis: full transcript + ffmpeg scene split.
 
 Usage:
-  python analyze.py <youtube_url_or_local_file> [--out DIR] [--threshold 0.3]
+  python analyze.py <video_url_or_local_file> [--out DIR] [--threshold 0.3]
                     [--whisper] [--model small] [--lang tr] [--min-scene 1.0] [--copy]
 
 Outputs (in OUT/<video title>/):
-  video.mp4            downloaded video (YouTube only)
+  video.mp4            downloaded video (URL sources only)
   transcript.txt       full speech as plain text
   transcript.srt       timestamped subtitles
   scenes/scene_001.mp4 each detected scene as its own clip
@@ -59,13 +59,24 @@ def probe_duration(path):
 def download(url, workdir, lang, cookies_browser=None):
     import yt_dlp
     base = {"cookiesfrombrowser": (cookies_browser,)} if cookies_browser else {}
-    with yt_dlp.YoutubeDL({**base, "quiet": True, "skip_download": True}) as y:
+    with yt_dlp.YoutubeDL({**base, "quiet": True, "skip_download": True, "noplaylist": True}) as y:
         info = y.extract_info(url, download=False)
-    title = info.get("title") or info.get("id")
-    out = workdir / safe_name(title)
+    multi = bool(info.get("entries"))
+    if multi:  # Instagram carousel / multi-video post: analyze the first video
+        info = next(e for e in info["entries"] if e)
+    platform = (info.get("extractor_key") or info.get("extractor") or "web").split(":")[0]
+    title = info.get("title") or (info.get("description") or "")[:100] or info.get("id")
+    if "youtube" in platform.lower():
+        folder = title
+    else:  # TikTok/Instagram "titles" are captions full of hashtags -> creator + id
+        who = info.get("uploader") or info.get("channel") or info.get("uploader_id") or ""
+        folder = f"{platform} {who} {info.get('id')}"
+    out = workdir / safe_name(folder)
     out.mkdir(parents=True, exist_ok=True)
     common = {**base, "outtmpl": str(out / "video.%(ext)s"), "quiet": True,
-              "no_warnings": True, "noprogress": True}
+              "no_warnings": True, "noprogress": True, "noplaylist": True}
+    if multi:
+        common["playlist_items"] = "1"
     with yt_dlp.YoutubeDL({**common,
                            "format": "bv*[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
                            "merge_output_format": "mp4"}) as y:
@@ -101,7 +112,7 @@ def download(url, workdir, lang, cookies_browser=None):
             vtt = next(out.glob("video.*.vtt"), None)
         except Exception as e:  # noqa: BLE001 - fall back to whisper
             print(f"      could not download captions ({e.__class__.__name__}), falling back to whisper", flush=True)
-    meta = {"title": title, "url": url, "uploader": info.get("uploader"),
+    meta = {"title": title, "url": url, "uploader": info.get("uploader"), "platform": platform,
             "duration": info.get("duration"), "id": info.get("id")}
     return out, video, vtt, meta
 
@@ -309,7 +320,7 @@ def main():
     ap.add_argument("--out", default=str(Path.cwd() / "video-analysis"))
     ap.add_argument("--threshold", type=float, default=0.3, help="scene change sensitivity 0-1 (lower = more scenes)")
     ap.add_argument("--min-scene", type=float, default=1.0, help="minimum scene length in seconds")
-    ap.add_argument("--whisper", action="store_true", help="ignore YouTube subtitles, transcribe with faster-whisper")
+    ap.add_argument("--whisper", action="store_true", help="ignore platform captions, transcribe with faster-whisper")
     ap.add_argument("--model", default="small", help="whisper model: tiny/base/small/medium/large-v3")
     ap.add_argument("--lang", default=None, help="speech language code, e.g. tr, en (auto if omitted)")
     ap.add_argument("--copy", action="store_true", help="cut with stream copy (fast, cuts snap to keyframes)")
@@ -319,7 +330,7 @@ def main():
     ap.add_argument("--parallel", action="store_true",
                     help="run transcript and scene cutting at the same time (usually slower: whisper starves for CPU)")
     ap.add_argument("--cookies-from-browser", default=None,
-                    help="use this browser's YouTube login if YouTube asks 'not a bot' (firefox, chrome, edge, brave)")
+                    help="use this browser's login (YouTube 'not a bot', Instagram/TikTok login walls) (firefox, chrome, edge, brave)")
     a = ap.parse_args()
 
     workdir = Path(a.out).resolve()
@@ -330,9 +341,13 @@ def main():
         try:
             out, video, vtt, meta = download(src, workdir, a.lang, a.cookies_from_browser)
         except Exception as e:  # noqa: BLE001
-            if "not a bot" in str(e) or "Sign in" in str(e):
+            msg = str(e).lower()
+            if "not a bot" in msg or "sign in" in msg:
                 sys.exit("\nERROR: YouTube asked to confirm you are not a bot (try turning off your VPN) or re-run "
                          "with --cookies-from-browser firefox|chrome|edge.")
+            if any(k in msg for k in ("login", "log in", "cookies", "private", "rate-limit", "empty media")):
+                sys.exit("\nERROR: the site wants you to log in, or the post is private/restricted (common on "
+                         "Instagram/TikTok). If the post is public, re-run with --cookies-from-browser firefox|chrome|edge.")
             raise
     else:
         video = Path(src).resolve()
@@ -350,7 +365,7 @@ def main():
         segs, source = [], None
         if vtt and not a.whisper:
             segs = parse_vtt(vtt)
-            source = f"YouTube captions ({vtt.name.split('.')[1]})"
+            source = f"{meta.get('platform') or 'YouTube'} captions ({vtt.name.split('.')[1]})"
         if not segs:
             segs = whisper_transcribe(video, a.model, a.lang, a.device)
             source = f"faster-whisper ({a.model})"
