@@ -74,7 +74,7 @@ python youtube-video-analyzer/scripts/analyze.py "https://www.youtube.com/watch?
 | `--lang en` | spoken language (auto-detected if omitted) |
 | `--whisper` | ignore YouTube captions, transcribe with whisper |
 | `--model small` | `tiny` / `base` / `small` / `medium` / `large-v3` |
-| `--threshold 0.3` | scene sensitivity (lower = more scenes) |
+| `--threshold 0.3` | scene sensitivity (lower = more scenes; try `0.15` for single-room TikTok/Reels) |
 | `--min-scene 1.0` | minimum scene length in seconds |
 | `--copy` | stream-copy cuts: much faster, but cuts snap to keyframes |
 | `--device auto` | `auto` / `cuda` / `cpu` |

@@ -21,7 +21,7 @@ Run it in the background for long videos (>10 min). If the user names no output 
 | `--lang en` | Spoken language (caption selection + whisper). Auto-detected if omitted. |
 | `--whisper` | Ignore YouTube captions and transcribe with faster-whisper (better punctuation; use when auto-captions are poor). |
 | `--model small` | Whisper model: `tiny`/`base`/`small`/`medium`/`large-v3`. Bigger = more accurate but slower. `small` is a good default on modest hardware. |
-| `--threshold 0.3` | Scene-change sensitivity (0-1). Too few scenes → `0.2`, too many → `0.4`. |
+| `--threshold 0.3` | Scene-change sensitivity (0-1). Too few scenes → `0.2`, too many → `0.4`. Single-location vertical videos (TikTok/Reels, same room and lighting) often give just 1 scene at 0.3 → re-run with `0.15`. |
 | `--min-scene 1.0` | Scenes shorter than this (seconds) merge into the previous one. |
 | `--copy` | Cut without re-encoding (very fast, but cuts snap to the nearest keyframe). Default: frame-accurate cut (libx264). |
 | `--no-scenes` | Transcript only. |
